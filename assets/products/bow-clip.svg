@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="320" viewBox="0 0 400 320">
+  <rect width="400" height="320" rx="16" fill="#FCE7F3"/>
+  <circle cx="200" cy="135" r="68" fill="#ffffff" opacity="0.88"/>
+  <text x="200" y="155" font-size="64" text-anchor="middle" font-family="Segoe UI Emoji, Apple Color Emoji, sans-serif">🎀</text>
+  <rect x="105" y="230" width="190" height="34" rx="17" fill="#DB2777" opacity="0.14"/>
+  <text x="200" y="253" font-size="16" font-weight="700" fill="#DB2777" text-anchor="middle" font-family="Inter, Segoe UI, sans-serif">Organza Bow</text>
+</svg>

@@ -1,0 +1,9 @@
+{
+  "storeName": "nimasu",
+  "defaultWhatsapp": "919876543210",
+  "adminEmail": "",
+  "smtpHost": "smtp.gmail.com",
+  "smtpPort": 465,
+  "smtpUser": "",
+  "smtpPass": ""
+}

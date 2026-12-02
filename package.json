@@ -1,0 +1,13 @@
+{
+  "name": "nimasu-boutique-platform",
+  "version": "1.0.0",
+  "description": "NIMASU Pink & Pista boutique platform with product upload, WhatsApp ordering, and email notifications",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/server.test.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

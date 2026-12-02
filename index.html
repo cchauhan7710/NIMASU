@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NIMASU – Pretty Things • Pretty Life</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/storefront.css" />
+  <script src="/theme.js"></script>
+</head>
+<body>
+  <nav class="shop-page-nav" aria-label="Store navigation">
+    <div class="container shop-nav-inner">
+      <a class="shop-nav-brand" href="/">nimasu</a>
+      <div class="shop-nav-actions">
+        <a href="/#categories">Collections</a>
+        <a href="/cart" id="cartLink">Cart <span id="cartCount">0</span></a>
+        <button type="button" data-theme-toggle>Dark mode</button>
+      </div>
+    </div>
+  </nav>
+  <main class="container shop-page" id="cartPage" hidden>
+    <div class="shop-page-heading"><h1>Your cart</h1><a href="/#catalog">Continue shopping</a></div>
+    <p id="cartStatus" role="status"></p>
+    <div class="cart-layout">
+      <div id="cartItems" class="shop-list"></div>
+      <aside id="cartSummary" class="shop-panel" hidden>
+        <h2>Subtotal</h2><strong id="cartTotal"></strong>
+      </aside>
+    </div>
+  </main>
+  <main class="container shop-page" id="adminPage" hidden>
+    <div class="shop-page-heading"><h1>Store inventory</h1><a href="/">View storefront</a></div>
+    <form id="ownerLogin" class="shop-panel owner-login">
+      <label for="ownerId">Admin ID</label>
+      <input id="ownerId" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[^:]+" required />
+      <label for="ownerPassword">Admin password</label>
+      <input id="ownerPassword" type="password" autocomplete="current-password" required />
+      <button type="submit" class="btn-primary">Sign in</button>
+    </form>
+    <p id="adminStatus" role="status"></p>
+    <div id="ownerInventory" hidden>
+      <div class="inventory-actions">
+        <button type="button" class="btn-primary" id="adminAdd">Add product</button>
+        <button type="button" class="btn-outline" id="openSettingsBtn">Store settings</button>
+        <button type="button" class="btn-outline" id="ownerLogout">Sign out</button>
+      </div>
+      <div id="inventoryList" class="shop-list"></div>
+    </div>
+  </main>
+  <div id="storefront" class="storefront">
+    <div class="store-opening" id="storeOpening" hidden>
+      <div class="opening-composition" aria-hidden="true">
+        <span class="opening-detail opening-detail-rose"></span>
+        <span class="opening-detail opening-detail-silk"></span>
+        <span class="opening-detail opening-detail-gold"></span>
+        <span class="opening-wordmark">nimasu</span>
+      </div>
+      <button class="opening-skip" id="skipOpening" type="button">Skip intro</button>
+    </div>
+  <!-- Sticky Header -->
+  <header class="site-header">
+    <div class="container header-main">
+      <a href="/" class="brand-logo" aria-label="NIMASU Home">
+        <span class="brand-emblem" aria-hidden="true">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <circle cx="18" cy="18" r="16.5" fill="#ffeaf2" stroke="#2e9e77" stroke-width="2"/>
+            <path d="M12 24V12L24 24V12" stroke="#217a5b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M18 7.5C16.2 5.5 13 6 13.5 8.2C14 9.6 16.5 9.5 18 8.5C19.5 9.5 22 9.6 22.5 8.2C23 6 19.8 5.5 18 7.5Z" fill="#e25891"/>
+          </svg>
+        </span>
+        <span class="brand-text" id="brandNameText">nimasu</span>
+      </a>
+
+      <nav class="front-nav" aria-label="Shop navigation">
+        <a href="#categories">Collections</a>
+        <a href="#catalog">Catalog</a>
+        <a href="#lookbook">Lookbook</a>
+      </nav>
+
+      <form class="search-bar" id="searchForm" role="search">
+        <input
+          type="text"
+          id="searchInput"
+          placeholder="Search the shop"
+          aria-label="Search products"
+        />
+        <button type="button" class="btn-icon-cam" id="visualSearchBtn" title="Visual Search">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+            <circle cx="12" cy="13" r="4"></circle>
+          </svg>
+        </button>
+        <button type="submit" class="btn-search">
+          <span>Search</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+        </button>
+      </form>
+
+      <div class="header-actions">
+        <button type="button" class="btn-ghost-nav" id="openAuthBtn">Login</button>
+        <button type="button" class="btn-outline btn-compact" data-theme-toggle>Dark mode</button>
+        <a class="btn-primary btn-compact" href="/cart">Cart <span id="storeCartCount">0</span></a>
+      </div>
+    </div>
+
+  </header>
+
+  <section class="front-hero" aria-labelledby="homeTitle">
+    <div class="front-hero-copy">
+      <h1 id="homeTitle">Little things,<br /><em>lovely days.</em></h1>
+      <p>Jewellery, everyday accessories and thoughtful gifts, gathered in one boutique.</p>
+      <a class="front-cta" href="#categories">Shop by category</a>
+    </div>
+    <figure class="front-hero-image">
+      <div class="front-hero-drift"><img src="/assets/editorial/pink-pista-spring-pendant.jpg" alt="Raspberry satin bow, pink flowers and a pearl pendant against pistachio silk" fetchpriority="high" /></div>
+    </figure>
+    <button type="button" class="hero-motion-toggle" hidden>Pause motion</button>
+  </section>
+
+  <!-- Categories We Support (After Hero) -->
+  <section class="categories-strip-section" id="categories">
+    <div class="container">
+      <div class="front-section-heading" data-reveal><h2>Shop by category</h2><a href="#catalog">View catalog</a></div>
+      <div class="categories-strip">
+        <button type="button" class="cat-poster-card cat-p1" data-story-cat="Hair Accessories" aria-pressed="false" aria-controls="catalogContainer">
+          <img class="cat-poster-photo" src="/assets/editorial/category-hair-accessories.jpg" alt="" loading="lazy" />
+          <span class="cat-poster-foot"><strong>Hair Accessories</strong></span>
+        </button>
+        <button type="button" class="cat-poster-card cat-p2" data-story-cat="Jewellery &amp; Bangles" aria-pressed="false" aria-controls="catalogContainer">
+          <img class="cat-poster-photo" src="/assets/editorial/category-jewellery-bangles.jpg" alt="" loading="lazy" />
+          <span class="cat-poster-foot"><strong>Jewellery &amp; Bangles</strong></span>
+        </button>
+        <button type="button" class="cat-poster-card cat-p3" data-story-cat="Beauty &amp; Nails" aria-pressed="false" aria-controls="catalogContainer">
+          <img class="cat-poster-photo" src="/assets/editorial/category-beauty-nails.jpg" alt="" loading="lazy" />
+          <span class="cat-poster-foot"><strong>Beauty &amp; Nails</strong></span>
+        </button>
+        <button type="button" class="cat-poster-card cat-p4" data-story-cat="Bottles &amp; Tumblers" aria-pressed="false" aria-controls="catalogContainer">
+          <img class="cat-poster-photo" src="/assets/editorial/category-bottles-tumblers.jpg" alt="" loading="lazy" />
+          <span class="cat-poster-foot"><strong>Bottles &amp; Tumblers</strong></span>
+        </button>
+        <button type="button" class="cat-poster-card cat-p5" data-story-cat="Gifts &amp; Decor" aria-pressed="false" aria-controls="catalogContainer">
+          <img class="cat-poster-photo" src="/assets/editorial/category-gifts-decor.jpg" alt="" loading="lazy" />
+          <span class="cat-poster-foot"><strong>Gifts &amp; Decor</strong></span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Catalog -->
+  <main class="container catalog-main" id="catalog" aria-labelledby="catalogHeading">
+    <div class="front-section-heading" data-reveal><h2 id="catalogHeading" tabindex="-1">Catalog</h2><p class="catalog-meta" id="catalogCount" role="status"></p></div>
+    <div class="catalog-toolbar">
+      <div class="category-chips" id="categoryChips" role="group" aria-label="Filter categories"></div>
+      <div class="catalog-controls-right">
+        <select id="sortSelect" class="sort-select" aria-label="Sort products">
+          <option value="featured">Sort: Featured</option>
+          <option value="price-asc">Price: Low to High</option>
+          <option value="price-desc">Price: High to Low</option>
+          <option value="moq-asc">Lowest MOQ</option>
+        </select>
+
+      </div>
+    </div>
+
+    <nav class="trend-tabs" id="trendTabs" aria-label="Filter by collection">
+          <button type="button" class="trend-tab active" data-trend="All">All Products</button>
+          <button type="button" class="trend-tab" data-trend="Trending Now">Trending Now</button>
+          <button type="button" class="trend-tab" data-trend="Bestsellers">Bestsellers</button>
+          <button type="button" class="trend-tab" data-trend="Festive Picks">Festive Picks</button>
+          <button type="button" class="trend-tab" data-trend="Gift Ideas">Gift Ideas</button>
+        </nav>
+    <div id="catalogContainer"></div>
+  </main>
+
+  <!-- Editorial Lookbook Banner -->
+  <section class="editorial-banner-section" id="lookbook">
+    <div class="container">
+      <div class="editorial-banner">
+        <div class="editorial-photo-wrap" data-reveal>
+          <img src="assets/editorial/diamond-velvet.jpg" alt="Jewellery editorial photograph" loading="lazy" />
+        </div>
+        <div class="editorial-copy" data-reveal>
+          <p class="front-eyebrow">Jewellery lookbook</p>
+          <h2>The art of <em>adornment.</em></h2>
+          <p>
+            Delicate chains, sculptural details and a little sparkle. Explore the jewellery and bangles category.
+          </p>
+          <div class="hero-ctas">
+            <button type="button" class="front-cta" data-story-cat="Jewellery &amp; Bangles">Explore jewellery</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="front-services" aria-label="Shopping assistance">
+    <div class="container" data-reveal>
+      <h2>How can we help?</h2>
+      <div class="front-service-links">
+        <button type="button" id="openInquiryBtn">Ask us a question</button>
+        <button type="button" id="headerRfqBtn">Request a quote</button>
+        <button type="button" id="headerWhatsappBtn">WhatsApp ordering</button>
+      </div>
+      <details class="front-tools">
+        <summary>More shopping tools</summary>
+        <div class="front-service-links">
+          <button type="button" id="cardSmartMatch">Visual search</button>
+          <button type="button" id="cardCostEstimator">Landed-cost calculator</button>
+          <button type="button" id="cardListingGen">Marketplace listing builder</button>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <div class="brand-logo">
+          <span class="brand-emblem" aria-hidden="true">
+            <svg width="30" height="30" viewBox="0 0 36 36" fill="none">
+              <circle cx="18" cy="18" r="16.5" fill="#ffeaf2" stroke="#2e9e77" stroke-width="2"/>
+              <path d="M12 24V12L24 24V12" stroke="#217a5b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M18 7.5C16.2 5.5 13 6 13.5 8.2C14 9.6 16.5 9.5 18 8.5C19.5 9.5 22 9.6 22.5 8.2C23 6 19.8 5.5 18 7.5Z" fill="#e25891"/>
+            </svg>
+          </span>
+          <span class="brand-text">nimasu</span>
+        </div>
+        <p class="footer-tagline">Pretty Things • Pretty Life</p>
+        <p>Jewellery, accessories and gifts.</p>
+      </div>
+
+      <div>
+        <h4>CONNECT WITH US</h4>
+        <p>10:00 AM to 8:00 PM (Mon - Sun)</p>
+        <p>care@nimasu.in</p>
+        <p>+91 98765 43210</p>
+      </div>
+
+      <div>
+        <h4>HOW IT WORKS</h4>
+        <ul>
+          <li><a href="#catalog">Browse Products</a></li>
+          <li><a class="footer-admin-link" href="/admin">Store Admin</a></li>
+          <li><a href="#" id="footerWaLink">WhatsApp Ordering</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h4>CATEGORIES</h4>
+        <ul>
+          <li><a href="#catalog" data-cat-jump="Hair Accessories">Hair Accessories</a></li>
+          <li><a href="#catalog" data-cat-jump="Jewellery & Bangles">Jewellery &amp; Bangles</a></li>
+          <li><a href="#catalog" data-cat-jump="Beauty & Nails">Beauty &amp; Nails</a></li>
+          <li><a href="#catalog" data-cat-jump="Bottles & Tumblers">Bottles &amp; Tumblers</a></li>
+          <li><a href="#catalog" data-cat-jump="Gifts & Decor">Gifts &amp; Decor</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <div class="container">
+        <span>© 2026 NIMASU • Pretty Things, Pretty Life. All rights reserved.</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Upload Product Modal -->
+  </div>
+  <div class="modal-backdrop" id="uploadModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>Upload New Product</h3>
+        <button type="button" class="modal-close" data-close="uploadModal">&times;</button>
+      </div>
+      <form id="uploadForm" class="modal-body">
+        <div class="form-grid">
+          <div class="form-group full">
+            <label for="prodTitle">Product Title *</label>
+            <input type="text" id="prodTitle" required placeholder="e.g., Pastel Organza Bow Hair Clip" />
+          </div>
+          <div class="form-group">
+            <label for="prodCategory">Category *</label>
+            <input type="text" id="prodCategory" list="categorySuggestions" required placeholder="e.g., Hair Accessories" />
+            <datalist id="categorySuggestions">
+              <option value="Hair Accessories"></option>
+              <option value="Jewellery & Bangles"></option>
+              <option value="Beauty & Nails"></option>
+              <option value="Bottles & Tumblers"></option>
+              <option value="Gifts & Decor"></option>
+            </datalist>
+          </div>
+          <div class="form-group">
+            <label for="prodTrend">Collection / Tag</label>
+            <select id="prodTrend">
+              <option value="Trending Now">Trending Now</option>
+              <option value="Bestsellers">Bestsellers</option>
+              <option value="Festive Picks">Festive Picks</option>
+              <option value="Gift Ideas">Gift Ideas</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="prodPrice">Price (INR ₹) *</label>
+            <input type="number" id="prodPrice" min="1" step="0.01" required placeholder="e.g., 149" />
+          </div>
+          <div class="form-group">
+            <label for="prodMoq">MOQ (Min. Order Qty) *</label>
+            <input type="number" id="prodMoq" min="1" value="1" required />
+          </div>
+          <div class="form-group">
+            <label for="prodStock">Stock (Available Qty)</label>
+            <input type="number" id="prodStock" min="0" value="10" />
+          </div>
+          <div class="form-group">
+            <label for="prodVariants">Variants Count</label>
+            <input type="number" id="prodVariants" min="1" value="1" />
+          </div>
+          <div class="form-group">
+            <label for="prodBadge">Badge</label>
+            <select id="prodBadge">
+              <option value="">None</option>
+              <option value="Customer's Choice">Customer's Choice</option>
+              <option value="New Arrival">New Arrival</option>
+              <option value="Hot Selling">Hot Selling</option>
+            </select>
+          </div>
+          <div class="form-group full">
+            <label for="prodWhatsapp">Seller WhatsApp Number (Optional — uses Store Default if blank)</label>
+            <input type="tel" id="prodWhatsapp" placeholder="e.g., 919876543210" />
+          </div>
+          <div class="form-group full">
+            <label for="prodImageFile">Upload Product Photo (PNG, JPG, WEBP, GIF)</label>
+            <input type="file" id="prodImageFile" accept="image/png,image/jpeg,image/webp,image/gif" />
+            <div class="image-preview-box" id="imagePreviewBox" hidden>
+              <img id="imagePreview" alt="Preview" />
+            </div>
+          </div>
+          <div class="form-group full">
+            <label for="prodImageUrl">Or Paste Image URL</label>
+            <input type="url" id="prodImageUrl" placeholder="https://example.com/product.jpg" />
+          </div>
+          <div class="form-group full">
+            <label for="prodDesc">Description</label>
+            <textarea id="prodDesc" rows="2" placeholder="Material, packaging, colors..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-outline" data-close="uploadModal">Cancel</button>
+          <button type="submit" class="btn-primary">Save &amp; Publish Product</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Product Detail & WhatsApp Order Modal -->
+  <div class="modal-backdrop" id="detailModal" hidden>
+    <div class="modal-card modal-card-wide" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="detailCategoryBadge">Product Details</h3>
+        <button type="button" class="modal-close" data-close="detailModal">&times;</button>
+      </div>
+      <div class="modal-body detail-grid">
+        <div class="detail-image-wrap">
+          <img id="detailImage" src="" alt="" />
+        </div>
+        <div class="detail-info">
+          <h2 id="detailTitle"></h2>
+          <div class="detail-price-row">
+            <span class="detail-price" id="detailPrice"></span>
+            <span class="detail-moq" id="detailMoq"></span>
+            <span class="detail-stock" id="detailStock"></span>
+          </div>
+          <p class="detail-desc" id="detailDesc"></p>
+
+          <div class="order-inputs">
+            <div class="form-group">
+              <label for="orderQty">Quantity</label>
+              <input type="number" id="orderQty" min="1" value="1" />
+            </div>
+            <div class="form-group">
+              <label for="orderNote">Buyer Note / City</label>
+              <input type="text" id="orderNote" placeholder="e.g., Need 5 pink + 5 mint, Delhi" />
+            </div>
+          </div>
+
+          <div class="detail-total">
+            Estimated Total: <strong id="detailEstimatedTotal">₹0</strong>
+            <small>(Reference price — confirm final order on WhatsApp)</small>
+          </div>
+
+          <div class="detail-actions">
+            <a id="detailWhatsappLink" class="btn-whatsapp-full" target="_blank" rel="noopener noreferrer">
+              💬 Place Order on WhatsApp
+            </a>
+            <button type="button" class="btn-primary" id="detailAddToCart">Add to cart</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Visual Search Modal -->
+  <div class="modal-backdrop" id="visualSearchModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>📷 Visual &amp; Similarity Search</h3>
+        <button type="button" class="modal-close" data-close="visualSearchModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="visualSearchFile">Upload a Reference Product Photo</label>
+          <input type="file" id="visualSearchFile" accept="image/*" />
+        </div>
+        <p class="help-text">Or pick a quick visual style tag to match products:</p>
+        <div class="visual-tags">
+          <button type="button" class="cat-chip" data-visual-query="Bow">🎀 Organza Bow</button>
+          <button type="button" class="cat-chip" data-visual-query="Bangles">✨ AD Bangles</button>
+          <button type="button" class="cat-chip" data-visual-query="Nails">💅 Press-On Nails</button>
+          <button type="button" class="cat-chip" data-visual-query="Tumbler">🧋 Tumbler / Flask</button>
+          <button type="button" class="cat-chip" data-visual-query="Cactus">🌵 Dancing Cactus</button>
+          <button type="button" class="cat-chip" data-visual-query="Crystal">🔮 Crystal Lamp</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Landed Cost & RFQ Modal -->
+  <div class="modal-backdrop" id="rfqModal" hidden>
+    <div class="modal-card modal-card-wide" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>Request Quotation &amp; Landed-Cost Estimator</h3>
+        <button type="button" class="modal-close" data-close="rfqModal">&times;</button>
+      </div>
+      <form id="rfqForm" class="modal-body">
+        <div class="form-grid">
+          <div class="form-group full">
+            <label for="rfqProductSelect">Select Product *</label>
+            <select id="rfqProductSelect"></select>
+          </div>
+          <div class="form-group">
+            <label for="rfqQty">Quantity *</label>
+            <input type="number" id="rfqQty" min="1" value="10" required />
+          </div>
+          <div class="form-group">
+            <label for="rfqUnitPrice">Unit Price (INR ₹)</label>
+            <input type="number" id="rfqUnitPrice" min="0" step="0.01" value="199" required />
+          </div>
+          <div class="form-group">
+            <label for="rfqShipping">Estimated Shipping (INR ₹)</label>
+            <input type="number" id="rfqShipping" min="0" value="150" />
+          </div>
+          <div class="form-group">
+            <label for="rfqBuyerName">Your Name / Business *</label>
+            <input type="text" id="rfqBuyerName" required placeholder="e.g., Priya Boutique" />
+          </div>
+          <div class="form-group full">
+            <label for="rfqCity">Delivery City</label>
+            <input type="text" id="rfqCity" placeholder="e.g., Delhi, Mumbai, Jaipur" />
+          </div>
+        </div>
+        <div class="cost-breakdown" id="rfqCostBreakdown"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn-whatsapp-pill" id="rfqSendWhatsappBtn">💬 Send Quote to WhatsApp</button>
+          <button type="submit" class="btn-primary">Save Quote</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Assisted Marketplace Listing Generator Modal -->
+  <div class="modal-backdrop" id="listingModal" hidden>
+    <div class="modal-card modal-card-wide" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>Assisted Marketplace Listing Generator</h3>
+        <button type="button" class="modal-close" data-close="listingModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="listingProductSelect">Choose Product</label>
+            <select id="listingProductSelect"></select>
+          </div>
+          <div class="form-group">
+            <label for="listingPlatform">Target Marketplace</label>
+            <select id="listingPlatform">
+              <option value="Shopify">Shopify Store</option>
+              <option value="Amazon">Amazon India</option>
+              <option value="Flipkart">Flipkart</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="listingOutput">Generated SEO Title, Bullets &amp; Keywords</label>
+          <textarea id="listingOutput" rows="9" readonly></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-outline" data-close="listingModal">Close</button>
+          <button type="button" class="btn-primary" id="copyListingBtn">Copy Listing</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- WhatsApp & Email Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>Store WhatsApp &amp; Email Alerts</h3>
+        <button type="button" class="modal-close" data-close="settingsModal">&times;</button>
+      </div>
+      <form id="settingsForm" class="modal-body">
+        <div class="form-group">
+          <label for="settingsStoreName">Store Name</label>
+          <input type="text" id="settingsStoreName" required />
+        </div>
+        <div class="form-group">
+          <label for="settingsWhatsapp">Default Order WhatsApp Number (with Country Code) *</label>
+          <input type="tel" id="settingsWhatsapp" required placeholder="e.g., 919876543210" />
+        </div>
+        <div class="form-group">
+          <label for="settingsAdminEmail">Your Email (to receive Order &amp; Question alerts)</label>
+          <input type="email" id="settingsAdminEmail" placeholder="e.g., yourname@gmail.com" />
+        </div>
+        <div class="form-group">
+          <label for="settingsSmtpPass">Gmail App Password (for sending live emails)</label>
+          <input type="password" id="settingsSmtpPass" placeholder="Leave blank to keep existing or use outbox log" />
+          <small class="help-text">In Google Account → Security → 2-Step Verification → App Passwords. Orders &amp; questions are also logged in data/.</small>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-outline" data-close="settingsModal">Cancel</button>
+          <button type="submit" class="btn-primary">Save Settings</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Ask Anything / Inquiry Modal -->
+  <div class="modal-backdrop" id="inquiryModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>Ask Us Anything</h3>
+        <button type="button" class="modal-close" data-close="inquiryModal">&times;</button>
+      </div>
+      <form id="inquiryForm" class="modal-body">
+        <div class="form-group">
+          <label for="inqName">Your Name *</label>
+          <input type="text" id="inqName" required placeholder="e.g., Ananya Sharma" />
+        </div>
+        <div class="form-group">
+          <label for="inqContact">Your WhatsApp or Email *</label>
+          <input type="text" id="inqContact" required placeholder="e.g., 9876543210 or ananya@gmail.com" />
+        </div>
+        <div class="form-group">
+          <label for="inqSubject">Topic</label>
+          <input type="text" id="inqSubject" placeholder="e.g., Bulk Pricing / Custom Order / Delivery" />
+        </div>
+        <div class="form-group">
+          <label for="inqMessage">Your Question *</label>
+          <textarea id="inqMessage" rows="4" required placeholder="Ask about availability, wholesale rates, or custom hampers..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-outline" data-close="inquiryModal">Cancel</button>
+          <button type="submit" class="btn-primary">Send Question</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Login / Register Modal -->
+  <div class="modal-backdrop" id="authModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>Buyer &amp; Seller Account</h3>
+        <button type="button" class="modal-close" data-close="authModal">&times;</button>
+      </div>
+      <form id="authForm" class="modal-body">
+        <div class="form-group">
+          <label for="authName">Business / Full Name *</label>
+          <input type="text" id="authName" required placeholder="e.g., NIMASU Reseller" />
+        </div>
+        <div class="form-group">
+          <label for="authPhone">Mobile / WhatsApp Number *</label>
+          <input type="tel" id="authPhone" required placeholder="e.g., 919876543210" />
+        </div>
+        <div class="form-group">
+          <label for="authRole">Account Type</label>
+          <select id="authRole">
+            <option value="Reseller">Reseller / Online Seller</option>
+            <option value="Retailer">Retailer / Boutique</option>
+            <option value="D2C Brand">D2C Brand</option>
+          </select>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-outline" data-close="authModal">Cancel</button>
+          <button type="submit" class="btn-primary">Continue</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
+
