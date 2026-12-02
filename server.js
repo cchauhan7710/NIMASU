@@ -211,7 +211,7 @@ async function handleApi(req, res, pathname) {
     return sendJson(res, 200, {
       settings: {
         storeName: s.storeName || 'nimasu',
-        defaultWhatsapp: s.defaultWhatsapp || '919876543210',
+        defaultWhatsapp: s.defaultWhatsapp || '917814955162',
         adminEmail: s.adminEmail || '',
         smtpHost: s.smtpHost || 'smtp.gmail.com',
         smtpPort: s.smtpPort || 465,

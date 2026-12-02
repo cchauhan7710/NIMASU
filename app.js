@@ -4,7 +4,7 @@ const state = {
   products: [],
   settings: JSON.parse(localStorage.getItem('nimasu_settings') || 'null') || {
     storeName: 'nimasu',
-    defaultWhatsapp: '919876543210'
+    defaultWhatsapp: '917814955162'
   },
   selectedTrend: 'All',
   selectedCategory: 'All',
@@ -68,7 +68,7 @@ function escapeHtml(str) {
 }
 
 function getWhatsappNumber(product) {
-  return String((product && product.whatsapp) || state.settings.defaultWhatsapp || '919876543210').replace(/[^\d]/g, '');
+  return String((product && product.whatsapp) || state.settings.defaultWhatsapp || '917814955162').replace(/[^\d]/g, '');
 }
 
 function buildWhatsappUrl(product, qty, note = '') {
@@ -679,7 +679,7 @@ async function syncBackendState() {
       state.settings = { ...state.settings, ...setData.settings };
       els.brandNameText.textContent = (state.settings.storeName || 'nimasu').toLowerCase();
       document.getElementById('settingsStoreName').value = state.settings.storeName || 'nimasu';
-      document.getElementById('settingsWhatsapp').value = state.settings.defaultWhatsapp || '919876543210';
+      document.getElementById('settingsWhatsapp').value = state.settings.defaultWhatsapp || '917814955162';
       document.getElementById('settingsAdminEmail').value = state.settings.adminEmail || '';
     }
   } catch {
