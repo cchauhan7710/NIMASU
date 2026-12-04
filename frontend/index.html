@@ -39,6 +39,10 @@
       <input id="ownerId" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[^:]+" required />
       <label for="ownerPassword">Admin password</label>
       <input id="ownerPassword" type="password" autocomplete="current-password" required />
+      <div id="ownerVerification" hidden>
+        <label for="ownerCode">Authenticator or backup code</label>
+        <input id="ownerCode" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20" />
+      </div>
       <button type="submit" class="btn-primary">Sign in as admin</button>
     </form>
     <p id="adminStatus" role="status"></p>

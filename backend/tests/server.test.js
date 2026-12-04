@@ -1,10 +1,12 @@
 const assert = require('assert');
 const { randomUUID, scryptSync } = require('node:crypto');
 const { connectDatabase } = require('../database');
+const { codeForStep, decodeSecret, digest } = require('../admin-otp');
 
 async function runTests() {
   process.env.ADMIN_EMAIL = ' ';
   process.env.SMTP_PASS = ' ';
+  process.env.NIMASU_ADMIN_TOTP_SECRET = '';
   process.env.NIMASU_ADMIN_ID = 'nimasu-test-admin';
   process.env.NIMASU_ADMIN_PASSWORD = randomUUID();
   const credentials = (id, password) => 'Basic ' + Buffer.from(id + ':' + password).toString('base64');
@@ -137,7 +139,32 @@ async function runTests() {
     const html = await htmlRes.text();
     assert.ok(html.includes('Ask Us Anything'));
 
-    console.log('All NIMASU catalog, inventory, order, inquiry & email tests passed!');
+    const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+    assert.strictEqual(codeForStep(decodeSecret(secret), 1), '287082');
+    process.env.NIMASU_ADMIN_TOTP_SECRET = secret;
+    const backup = 'AABBCCDDEEFF00112233';
+    process.env.NIMASU_ADMIN_RECOVERY_HASHES = digest(backup);
+    const adminLogin = code => fetch(baseUrl + '/api/admin', {
+      method: 'POST',
+      headers: { authorization, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code })
+    });
+    assert.strictEqual((await writeCatalog('/api/orders', 'GET')).status, 401);
+    assert.strictEqual((await adminLogin('')).status, 428);
+    assert.strictEqual((await adminLogin('invalid')).status, 401);
+    const otp = codeForStep(decodeSecret(secret), Math.floor(Date.now() / 30000));
+    const verified = await adminLogin(otp);
+    assert.strictEqual(verified.status, 200);
+    const token = (await verified.json()).token;
+    assert.strictEqual((await adminLogin(otp)).status, 401);
+    assert.strictEqual((await adminLogin(backup)).status, 200);
+    assert.strictEqual((await adminLogin(backup)).status, 401);
+    const adminSession = { authorization: 'Bearer ' + token };
+    assert.strictEqual((await fetch(baseUrl + '/api/orders', { headers: adminSession })).status, 200);
+    assert.strictEqual((await fetch(baseUrl + '/api/admin', { method: 'DELETE', headers: adminSession })).status, 200);
+    assert.strictEqual((await fetch(baseUrl + '/api/orders', { headers: adminSession })).status, 401);
+
+    console.log('NIMASU storefront, customer accounts, inventory, notifications and admin verification tests passed.');
   } finally {
     await new Promise(resolve => server.close(resolve));
     try {

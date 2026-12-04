@@ -33,6 +33,14 @@ npm test
 
 Tests create and remove a temporary database on the configured MongoDB cluster. New customer accounts use an email address and password. Existing phone accounts can still sign in with their phone number. The separate Store Admin login uses `NIMASU_ADMIN_ID` and `NIMASU_ADMIN_PASSWORD`. Serve production over HTTPS.
 
+## Store Admin two-step verification
+
+1. Run `npm run setup:admin-mfa` privately. In your authenticator app, add a time-based account named NIMASU Store Admin using the setup key printed as `NIMASU_ADMIN_TOTP_SECRET`.
+2. Keep the backup codes in a secure place. Add the printed `NIMASU_ADMIN_TOTP_SECRET` and `NIMASU_ADMIN_RECOVERY_HASHES` values in Render's Environment settings or in your local `backend/.env`.
+3. Redeploy or restart the server, then sign in with the admin password followed by the six-digit code. Each backup code can be used once.
+
+Two-step verification is enabled when the authenticator secret is configured. The admin password still applies and customer accounts use their existing login.
+
 ## Project Structure
 
 - `frontend/` contains the storefront HTML, styles, browser scripts, and bundled assets.

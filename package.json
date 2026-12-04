@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node backend/server.js",
     "test": "node backend/tests/server.test.js",
-    "migrate:data": "node backend/migrate-data.js"
+    "migrate:data": "node backend/migrate-data.js",
+    "setup:admin-mfa": "node backend/setup-admin-otp.js"
   },
   "engines": {
     "node": ">=18.0.0"

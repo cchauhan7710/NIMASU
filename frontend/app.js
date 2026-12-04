@@ -1014,6 +1014,15 @@ if (page === '/cart') {
   tabOrders.addEventListener('click', () => showAdminTab('orders'));
   tabInquiries.addEventListener('click', () => showAdminTab('inquiries'));
 
+  const verification = document.getElementById('ownerVerification');
+  const ownerCode = document.getElementById('ownerCode');
+  function showAdminVerification(show) {
+    verification.hidden = !show;
+    ownerCode.required = show;
+    ownerCode.value = '';
+    if (show) ownerCode.focus();
+  }
+
   login.addEventListener('submit', async event => {
     event.preventDefault();
     const button = login.querySelector('button');
@@ -1023,10 +1032,24 @@ if (page === '/cart') {
     const password = document.getElementById('ownerPassword').value;
     try {
       const bytes = new TextEncoder().encode(username + ':' + password);
-      adminAuthorization = 'Basic ' + btoa(String.fromCharCode(...bytes));
+      const credentials = 'Basic ' + btoa(String.fromCharCode(...bytes));
+      const response = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { Authorization: credentials, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: ownerCode.value.trim() })
+      });
+      const result = await response.json();
+      if (result.codeRequired) {
+        status.textContent = result.error;
+        showAdminVerification(true);
+        return;
+      }
+      if (!response.ok) throw new Error(result.error || 'Unable to sign in.');
+      adminAuthorization = result.token ? 'Bearer ' + result.token : credentials;
       const { settings } = await adminRequest('/api/settings');
       document.getElementById('settingsAdminEmail').value = settings.adminEmail || '';
       login.reset();
+      showAdminVerification(false);
       login.hidden = true;
       owner.hidden = false;
       showAdminTab('products');
@@ -1038,7 +1061,13 @@ if (page === '/cart') {
       button.disabled = false;
     }
   });
-  document.getElementById('ownerLogout').addEventListener('click', () => {
+  document.getElementById('ownerLogout').addEventListener('click', async () => {
+    try {
+      if (adminAuthorization.startsWith('Bearer ')) await adminRequest('/api/admin', { method: 'DELETE' });
+    } catch (error) {
+      status.textContent = error.message;
+      return;
+    }
     adminAuthorization = '';
     owner.hidden = true;
     login.hidden = false;

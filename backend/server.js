@@ -1,10 +1,11 @@
-const { randomUUID, timingSafeEqual, createHash } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { sendNotificationEmail } = require('./mailer');
 const { connectDatabase } = require('./database');
 const { getCustomer, handleCustomerAuth } = require('./customer-auth');
+const { consumeAdminCode, decodeSecret, digest, equal, newAdminToken } = require('./admin-otp');
 
 function loadEnvFile(filePath) {
   if (!fs.existsSync(filePath)) return;
@@ -46,9 +47,25 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon'
 };
 
-function authorizeAdmin(req, res) {
+function adminConfiguration() {
   const username = process.env.NIMASU_ADMIN_ID?.trim() || 'NIMSU store';
   const password = process.env.NIMASU_ADMIN_PASSWORD;
+  const secret = process.env.NIMASU_ADMIN_TOTP_SECRET?.trim().toUpperCase() || '';
+  return { username, password, secret };
+}
+
+function adminSessionId(req) {
+  const token = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '')?.[1];
+  return token ? digest(token) : null;
+}
+
+function adminCredentialTag({ username, password, secret }) {
+  return digest(JSON.stringify([username, password, secret]));
+}
+
+async function authorizeAdmin(db, req, res) {
+  const config = adminConfiguration();
+  const { username, password, secret } = config;
   if (!password) {
     sendJson(res, 503, { error: 'Set NIMASU_ADMIN_PASSWORD on the server to enable owner access.' });
     return false;
@@ -57,13 +74,56 @@ function authorizeAdmin(req, res) {
     sendJson(res, 503, { error: 'NIMASU_ADMIN_ID cannot contain a colon.' });
     return false;
   }
-  const digest = value => createHash('sha256').update(value).digest();
+  const id = adminSessionId(req);
+  if (id && await db.collection('adminSessions').findOne({
+    _id: id, credentials: adminCredentialTag(config), expiresAt: { $gt: new Date() }
+  })) return true;
   const expected = 'Basic ' + Buffer.from(username + ':' + password, 'utf8').toString('base64');
-  if (!timingSafeEqual(digest(req.headers.authorization || ''), digest(expected))) {
-    sendJson(res, 401, { error: 'Incorrect admin ID or password.' });
+  if (secret || !equal(req.headers.authorization || '', expected)) {
+    sendJson(res, 401, { error: secret ? 'Sign in with your admin verification code.' : 'Incorrect admin ID or password.' });
     return false;
   }
   return true;
+}
+
+async function handleAdminLogin(db, req, res) {
+  if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) {
+    return sendJson(res, 403, { error: 'Cross-origin admin sign-in is forbidden.' });
+  }
+  const config = adminConfiguration();
+  const { username, password, secret } = config;
+  if (!password || username.includes(':') || (secret && !decodeSecret(secret))) {
+    return sendJson(res, 503, { error: 'Store Admin sign-in needs server configuration.' });
+  }
+  const expected = 'Basic ' + Buffer.from(username + ':' + password, 'utf8').toString('base64');
+  if (!secret) {
+    if (!equal(req.headers.authorization || '', expected)) return sendJson(res, 401, { error: 'Incorrect admin ID or password.' });
+    return sendJson(res, 200, { ok: true });
+  }
+  let body;
+  try {
+    body = JSON.parse(await readBody(req, 1024));
+  } catch {
+    return sendJson(res, 400, { error: 'Invalid sign-in request.' });
+  }
+  const windowMs = 15 * 60 * 1000;
+  const windowStart = Math.floor(Date.now() / windowMs) * windowMs;
+  const attempts = await db.collection('authAttempts').findOneAndUpdate(
+    { _id: 'admin:' + digest(`${windowStart}:${req.socket.remoteAddress}`) },
+    { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date(windowStart + windowMs) } },
+    { upsert: true, returnDocument: 'after' }
+  );
+  if (attempts.count > 15) return sendJson(res, 429, { error: 'Too many sign-in attempts. Try again in 15 minutes.' });
+  if (!equal(req.headers.authorization || '', expected)) return sendJson(res, 401, { error: 'Incorrect admin ID or password.' });
+  if (!body?.code) return sendJson(res, 428, { codeRequired: true, error: 'Enter your authenticator or backup code.' });
+  if (typeof body.code !== 'string' || !await consumeAdminCode(db, secret, body.code)) {
+    return sendJson(res, 401, { error: 'Incorrect or already used verification code.' });
+  }
+  const token = newAdminToken();
+  await db.collection('adminSessions').insertOne({
+    _id: digest(token), credentials: adminCredentialTag(config), expiresAt: new Date(Date.now() + 60 * 60 * 1000)
+  });
+  return sendJson(res, 200, { token });
 }
 
 function sendJson(res, statusCode, payload) {
@@ -137,8 +197,14 @@ async function handleApi(db, client, req, res, pathname) {
   const ownerRoute = pathname === '/api/admin' || productWrite
     || (req.method === 'PUT' && pathname === '/api/settings')
     || (req.method === 'GET' && ['/api/orders', '/api/inquiries'].includes(pathname));
-  if (ownerRoute && !authorizeAdmin(req, res)) return;
+  if (req.method === 'POST' && pathname === '/api/admin') return handleAdminLogin(db, req, res);
+  if (ownerRoute && !await authorizeAdmin(db, req, res)) return;
   if (req.method === 'GET' && pathname === '/api/admin') return sendJson(res, 200, { ok: true });
+  if (req.method === 'DELETE' && pathname === '/api/admin') {
+    const id = adminSessionId(req);
+    if (id) await db.collection('adminSessions').deleteOne({ _id: id });
+    return sendJson(res, 200, { ok: true });
+  }
 
   if (req.method === 'GET' && pathname === '/api/health') {
     return sendJson(res, 200, {
@@ -236,7 +302,7 @@ async function handleApi(db, client, req, res, pathname) {
 
   if (req.method === 'GET' && pathname === '/api/settings') {
     const includePrivate = Boolean(req.headers.authorization);
-    if (includePrivate && !authorizeAdmin(req, res)) return;
+    if (includePrivate && !await authorizeAdmin(db, req, res)) return;
     const s = await getSettings();
     return sendJson(res, 200, {
       settings: {
