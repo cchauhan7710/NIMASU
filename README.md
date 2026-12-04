@@ -31,7 +31,7 @@ Run tests:
 npm test
 ```
 
-Tests create and remove a temporary database on the configured MongoDB cluster. Customer accounts use a phone number and password. Owner access uses `NIMASU_ADMIN_ID` and `NIMASU_ADMIN_PASSWORD`. Serve production over HTTPS.
+Tests create and remove a temporary database on the configured MongoDB cluster. New customer accounts use an email address and password. Existing phone accounts can still sign in with their phone number. The separate Store Admin login uses `NIMASU_ADMIN_ID` and `NIMASU_ADMIN_PASSWORD`. Serve production over HTTPS.
 
 ## Project Structure
 

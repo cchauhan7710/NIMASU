@@ -33,13 +33,13 @@
     </div>
   </main>
   <main class="container shop-page" id="adminPage" hidden>
-    <div class="shop-page-heading"><h1>Store inventory</h1><a href="/">View storefront</a></div>
+    <div class="shop-page-heading"><h1>Store admin</h1><a href="/">View storefront</a></div>
     <form id="ownerLogin" class="shop-panel owner-login">
       <label for="ownerId">Admin ID</label>
       <input id="ownerId" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[^:]+" required />
       <label for="ownerPassword">Admin password</label>
       <input id="ownerPassword" type="password" autocomplete="current-password" required />
-      <button type="submit" class="btn-primary">Sign in</button>
+      <button type="submit" class="btn-primary">Sign in as admin</button>
     </form>
     <p id="adminStatus" role="status"></p>
     <div id="ownerInventory" hidden>
@@ -581,30 +581,24 @@
   <div class="modal-backdrop" id="authModal" hidden>
     <div class="modal-card" role="dialog" aria-modal="true">
       <div class="modal-header">
-        <h3>Buyer &amp; Seller Account</h3>
+        <h3 id="authHeading">Sign in</h3>
         <button type="button" class="modal-close" data-close="authModal">&times;</button>
       </div>
       <form id="authForm" class="modal-body">
         <div class="form-group" id="authNameGroup" hidden>
-          <label for="authName">Business / Full Name *</label>
-          <input type="text" id="authName" autocomplete="name" maxlength="120" placeholder="e.g., NIMASU Reseller" />
+          <label for="authName">Full name</label>
+          <input type="text" id="authName" autocomplete="name" maxlength="120" />
         </div>
         <div class="form-group">
-          <label for="authPhone">Mobile / WhatsApp Number *</label>
-          <input type="tel" id="authPhone" autocomplete="username" required placeholder="e.g., 919876543210" />
+          <label for="authIdentifier">Email address</label>
+          <input type="text" id="authIdentifier" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254" required />
+          <small class="help-text" id="authLegacyHint">If you signed up with a mobile number, you can still use it to sign in.</small>
         </div>
         <div class="form-group">
           <label for="authPassword">Password</label>
           <input type="password" id="authPassword" autocomplete="current-password" minlength="12" maxlength="128" required />
         </div>
-        <div class="form-group" id="authRoleGroup" hidden>
-          <label for="authRole">Account Type</label>
-          <select id="authRole">
-            <option value="Reseller">Reseller / Online Seller</option>
-            <option value="Retailer">Retailer / Boutique</option>
-            <option value="D2C Brand">D2C Brand</option>
-          </select>
-        </div>
+        <p id="authStatus" role="status" hidden></p>
         <div class="modal-footer">
           <button type="button" class="btn-outline" id="authMode">Create account</button>
           <button type="submit" class="btn-primary" id="authSubmit">Sign in</button>

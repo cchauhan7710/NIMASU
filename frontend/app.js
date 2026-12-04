@@ -558,9 +558,11 @@ function bindEvents() {
   const accountButton = document.getElementById('openAuthBtn');
   const authForm = document.getElementById('authForm');
   const authName = document.getElementById('authName');
+  const authIdentifier = document.getElementById('authIdentifier');
   const authPassword = document.getElementById('authPassword');
   const authMode = document.getElementById('authMode');
   const authSubmit = document.getElementById('authSubmit');
+  const authStatus = document.getElementById('authStatus');
   let customer = null;
   let registering = false;
 
@@ -585,24 +587,27 @@ function bindEvents() {
   });
   authMode.addEventListener('click', () => {
     registering = !registering;
+    document.getElementById('authHeading').textContent = registering ? 'Create your account' : 'Sign in';
     document.getElementById('authNameGroup').hidden = !registering;
-    document.getElementById('authRoleGroup').hidden = !registering;
+    document.getElementById('authLegacyHint').hidden = registering;
+    authIdentifier.type = registering ? 'email' : 'text';
     authName.required = registering;
     authPassword.autocomplete = registering ? 'new-password' : 'current-password';
     authMode.textContent = registering ? 'Back to sign in' : 'Create account';
     authSubmit.textContent = registering ? 'Create account' : 'Sign in';
+    authStatus.hidden = true;
   });
   authForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     authSubmit.disabled = true;
+    authStatus.hidden = true;
     try {
       await accountRequest(registering ? '/register' : '/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: authName.value.trim(),
-          phone: document.getElementById('authPhone').value,
-          role: document.getElementById('authRole').value,
+          identifier: authIdentifier.value.trim(),
           password: authPassword.value
         })
       });
@@ -610,7 +615,8 @@ function bindEvents() {
       closeModal('authModal');
       showToast(`Welcome, ${customer.name}!`);
     } catch (error) {
-      showToast(error.message);
+      authStatus.textContent = error.message;
+      authStatus.hidden = false;
     } finally {
       authSubmit.disabled = false;
     }

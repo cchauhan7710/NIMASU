@@ -1,5 +1,5 @@
 const assert = require('assert');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, scryptSync } = require('node:crypto');
 const { connectDatabase } = require('../database');
 
 async function runTests() {
@@ -11,6 +11,11 @@ async function runTests() {
   const authorization = credentials(process.env.NIMASU_ADMIN_ID, process.env.NIMASU_ADMIN_PASSWORD);
   const { createServer } = require('../server');
   const { db, client } = await connectDatabase('nimasu_test_' + randomUUID().replaceAll('-', '').slice(0, 24));
+  const users = db.collection('users');
+  await users.createIndex({ phone: 1 }, { unique: true });
+  const upgraded = await connectDatabase(db.databaseName);
+  await upgraded.client.close();
+  assert.ok(!(await users.indexes()).some(index => index.name === 'phone_1'));
   const server = createServer({ db, client });
   await new Promise((resolve) => server.listen(0, resolve));
   const { port } = server.address();
@@ -22,7 +27,7 @@ async function runTests() {
     assert.strictEqual(typeof health.cloudinaryConfigured, 'boolean');
     assert.strictEqual(health.adminConfigured, true);
 
-    const account = { name: 'Test Buyer', phone: '919000000001', password: randomUUID(), role: 'Retailer' };
+    const account = { name: 'Test Buyer', email: 'Buyer@example.test', password: randomUUID() };
     const authenticate = (route, body) => fetch(baseUrl + '/api/account/' + route, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -32,16 +37,25 @@ async function runTests() {
     assert.strictEqual(registration.status, 200);
     const initialCookie = registration.headers.get('set-cookie');
     assert.match(initialCookie, /HttpOnly/);
-    assert.strictEqual((await authenticate('register', account)).status, 409);
+    assert.strictEqual((await authenticate('register', { ...account, email: account.email.toLowerCase() })).status, 409);
+    assert.strictEqual((await authenticate('register', { ...account, email: 'second@example.test' })).status, 200);
+    assert.strictEqual((await authenticate('register', { ...account, email: undefined, phone: '919000000001' })).status, 400);
     assert.strictEqual((await authenticate('login', { ...account, password: randomUUID() })).status, 401);
     const login = await authenticate('login', account);
     assert.strictEqual(login.status, 200);
     const cookie = login.headers.get('set-cookie').split(';', 1)[0];
     const customer = await (await fetch(baseUrl + '/api/account', { headers: { cookie } })).json();
-    assert.deepStrictEqual(customer.user, { name: account.name, phone: account.phone, role: account.role });
+    assert.deepStrictEqual(customer.user, { name: account.name, email: account.email.toLowerCase() });
     assert.strictEqual((await fetch(baseUrl + '/api/admin', { headers: { cookie } })).status, 401);
     await fetch(baseUrl + '/api/account', { method: 'DELETE', headers: { cookie } });
     assert.strictEqual((await (await fetch(baseUrl + '/api/account', { headers: { cookie } })).json()).user, null);
+    const legacyPhone = '919000000001';
+    const legacySalt = randomUUID();
+    await db.collection('users').insertOne({
+      name: 'Legacy Buyer', phone: legacyPhone, role: 'Retailer', salt: legacySalt,
+      passwordHash: scryptSync(account.password, legacySalt, 64).toString('hex')
+    });
+    assert.strictEqual((await authenticate('login', { identifier: legacyPhone, password: account.password })).status, 200);
 
     const readCatalog = async () => (await (await fetch(baseUrl + '/api/products')).json()).products;
     const writeCatalog = (route, method, body, authorized = true) => fetch(baseUrl + route, {

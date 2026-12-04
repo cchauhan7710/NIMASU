@@ -3,7 +3,6 @@ const { promisify } = require('node:util');
 
 const deriveKey = promisify(scrypt);
 const sessionSeconds = 60 * 60 * 24 * 7;
-const accountTypes = ['Reseller', 'Retailer', 'D2C Brand'];
 const digest = value => createHash('sha256').update(value).digest('hex');
 
 function sessionId(req) {
@@ -16,8 +15,8 @@ function sessionCookie(token, maxAge) {
   return `nimasu_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
 }
 
-function publicAccount({ name, phone, role }) {
-  return { name, phone, role };
+function publicAccount({ name, email, phone, role }) {
+  return { name, email, phone, role };
 }
 
 async function getCustomer(db, req) {
@@ -52,29 +51,34 @@ async function handleCustomerAuth(db, req, res, pathname, readBody, sendJson) {
   } catch {
     return sendJson(res, 400, { error: 'Invalid account request.' });
   }
-  const phone = typeof body?.phone === 'string' ? body.phone.replace(/[\s()+-]/g, '') : '';
+  const registering = pathname.endsWith('/register');
+  const identifier = body?.identifier ?? body?.email ?? body?.phone;
+  const normalized = typeof identifier === 'string' ? identifier.trim().toLowerCase() : '';
+  const email = normalized.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized) ? normalized : '';
+  const phone = normalized.replace(/[\s()+-]/g, '');
+  const validPhone = /^\d{10,15}$/.test(phone);
   const password = body?.password;
-  if (!/^\d{10,15}$/.test(phone) || typeof password !== 'string' || password.length < 12 || password.length > 128) {
-    return sendJson(res, 400, { error: 'Enter a valid phone number and a password of 12 to 128 characters.' });
+  if ((!email && (registering || !validPhone)) || typeof password !== 'string' || password.length < 12 || password.length > 128) {
+    return sendJson(res, 400, { error: 'Enter a valid email address and a password of 12 to 128 characters.' });
   }
   const windowMs = 15 * 60 * 1000;
   const windowStart = Math.floor(Date.now() / windowMs) * windowMs;
   const attempts = await db.collection('authAttempts').findOneAndUpdate(
-    { _id: digest(`${windowStart}:${req.socket.remoteAddress}:${phone}`) },
+    { _id: digest(`${windowStart}:${req.socket.remoteAddress}:${email || phone}`) },
     { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date(windowStart + windowMs) } },
     { upsert: true, returnDocument: 'after' }
   );
   if (attempts.count > 12) return sendJson(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' });
   const users = db.collection('users');
   let user;
-  if (pathname.endsWith('/register')) {
+  if (registering) {
     const name = typeof body.name === 'string' ? body.name.trim() : '';
-    if (!name || name.length > 120 || !accountTypes.includes(body.role)) {
-      return sendJson(res, 400, { error: 'Enter your name and select an account type.' });
+    if (!name || name.length > 120) {
+      return sendJson(res, 400, { error: 'Enter your name.' });
     }
     const salt = randomBytes(16).toString('hex');
     const passwordHash = (await deriveKey(password, salt, 64)).toString('hex');
-    user = { name, phone, role: body.role, salt, passwordHash };
+    user = { name, email, salt, passwordHash };
     try {
       const result = await users.insertOne(user);
       user._id = result.insertedId;
@@ -83,11 +87,11 @@ async function handleCustomerAuth(db, req, res, pathname, readBody, sendJson) {
       throw error;
     }
   } else {
-    user = await users.findOne({ phone });
+    user = await users.findOne(email ? { email } : { phone });
     const actual = await deriveKey(password, user?.salt || 'nimasu-unknown-customer', 64);
     const expected = user ? Buffer.from(user.passwordHash, 'hex') : Buffer.alloc(64);
     if (!timingSafeEqual(actual, expected) || !user) {
-      return sendJson(res, 401, { error: 'Incorrect phone number or password.' });
+      return sendJson(res, 401, { error: 'Incorrect sign-in details.' });
     }
   }
   const token = randomBytes(32).toString('hex');
