@@ -1,21 +1,4 @@
 const tls = require('tls');
-const fs = require('fs');
-const path = require('path');
-
-const OUTBOX_FILE = path.join(__dirname, 'data', 'emails-outbox.json');
-
-function logToOutbox(entry) {
-  let outbox = [];
-  try {
-    if (fs.existsSync(OUTBOX_FILE)) {
-      outbox = JSON.parse(fs.readFileSync(OUTBOX_FILE, 'utf8'));
-    }
-  } catch {
-    outbox = [];
-  }
-  outbox.unshift({ ...entry, loggedAt: new Date().toISOString() });
-  fs.writeFileSync(OUTBOX_FILE, JSON.stringify(outbox.slice(0, 100), null, 2), 'utf8');
-}
 
 function smtpSendTls({ host, port, user, pass, to, subject, text }) {
   return new Promise((resolve, reject) => {
@@ -80,26 +63,34 @@ function smtpSendTls({ host, port, user, pass, to, subject, text }) {
   });
 }
 
-async function sendNotificationEmail({ settings, subject, text }) {
+async function sendNotificationEmail({ settings, subject, text, logToOutbox }) {
   const to = String(process.env.ADMIN_EMAIL || settings.adminEmail || '').trim();
   const host = String(process.env.SMTP_HOST || settings.smtpHost || 'smtp.gmail.com').trim();
   const port = Number(process.env.SMTP_PORT || settings.smtpPort || 465);
   const user = String(process.env.SMTP_USER || settings.smtpUser || to).trim();
   const pass = String(process.env.SMTP_PASS || settings.smtpPass || '').trim();
 
-  if (!to || !user || !pass) {
-    logToOutbox({ to: to || 'not-configured', subject, text, status: 'logged-only (SMTP not configured)' });
-    return { sent: false, logged: true, reason: 'SMTP credentials not configured yet' };
+  let sent = false;
+  let reason = 'SMTP credentials not configured yet';
+  let status = 'logged-only (SMTP not configured)';
+  if (to && user && pass) {
+    try {
+      await smtpSendTls({ host, port, user, pass, to, subject, text });
+      sent = true;
+      status = 'sent';
+    } catch (error) {
+      status = `failed: ${error.message}`;
+      reason = 'Email delivery failed.';
+    }
   }
-
+  let logged = true;
   try {
-    await smtpSendTls({ host, port, user, pass, to, subject, text });
-    logToOutbox({ to, subject, text, status: 'sent' });
-    return { sent: true, logged: true };
-  } catch (err) {
-    logToOutbox({ to, subject, text, status: `failed: ${err.message}` });
-    return { sent: false, logged: true, reason: err.message };
+    await logToOutbox({ to: to || 'not-configured', subject, text, status });
+  } catch (error) {
+    logged = false;
+    console.error('Unable to log email notification:', error.name);
   }
+  return { sent, logged, ...(sent ? {} : { reason }) };
 }
 
 module.exports = { sendNotificationEmail };

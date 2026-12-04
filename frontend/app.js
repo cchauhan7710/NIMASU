@@ -33,7 +33,6 @@ const els = {
 };
 
 function notifyBackendOrder(product, qty, note = '', channel = 'WhatsApp Redirect') {
-  const savedUser = JSON.parse(localStorage.getItem('nimasu_user') || 'null');
   fetch('/api/orders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -44,8 +43,6 @@ function notifyBackendOrder(product, qty, note = '', channel = 'WhatsApp Redirec
       category: product.category,
       quantity: Math.max(product.moq || 1, Number(qty) || 1),
       unitPrice: Number(product.price) || 0,
-      buyerName: (savedUser && savedUser.name) || 'Website Visitor',
-      buyerPhone: (savedUser && savedUser.phone) || '',
       note,
       channel
     })
@@ -558,16 +555,65 @@ function bindEvents() {
     showToast('Listing copied to clipboard!');
   });
 
-  const savedUser = JSON.parse(localStorage.getItem('nimasu_user') || 'null');
-  if (savedUser && savedUser.name) document.getElementById('openAuthBtn').textContent = savedUser.name;
-  document.getElementById('openAuthBtn').addEventListener('click', () => openModal('authModal'));
-  document.getElementById('authForm').addEventListener('submit', (e) => {
+  const accountButton = document.getElementById('openAuthBtn');
+  const authForm = document.getElementById('authForm');
+  const authName = document.getElementById('authName');
+  const authPassword = document.getElementById('authPassword');
+  const authMode = document.getElementById('authMode');
+  const authSubmit = document.getElementById('authSubmit');
+  let customer = null;
+  let registering = false;
+
+  async function accountRequest(route, options) {
+    const response = await fetch('/api/account' + route, options);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Unable to access your account.');
+    customer = data.user;
+    accountButton.textContent = customer ? `Sign out (${customer.name})` : 'Login';
+  }
+
+  localStorage.removeItem('nimasu_user');
+  accountRequest('').catch(() => {});
+  accountButton.addEventListener('click', async () => {
+    if (!customer) return openModal('authModal');
+    try {
+      await accountRequest('', { method: 'DELETE' });
+      showToast('Signed out.');
+    } catch (error) {
+      showToast(error.message);
+    }
+  });
+  authMode.addEventListener('click', () => {
+    registering = !registering;
+    document.getElementById('authNameGroup').hidden = !registering;
+    document.getElementById('authRoleGroup').hidden = !registering;
+    authName.required = registering;
+    authPassword.autocomplete = registering ? 'new-password' : 'current-password';
+    authMode.textContent = registering ? 'Back to sign in' : 'Create account';
+    authSubmit.textContent = registering ? 'Create account' : 'Sign in';
+  });
+  authForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const user = { name: document.getElementById('authName').value.trim(), phone: document.getElementById('authPhone').value.trim(), role: document.getElementById('authRole').value };
-    localStorage.setItem('nimasu_user', JSON.stringify(user));
-    document.getElementById('openAuthBtn').textContent = user.name;
-    closeModal('authModal');
-    showToast(`Welcome, ${user.name}!`);
+    authSubmit.disabled = true;
+    try {
+      await accountRequest(registering ? '/register' : '/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: authName.value.trim(),
+          phone: document.getElementById('authPhone').value,
+          role: document.getElementById('authRole').value,
+          password: authPassword.value
+        })
+      });
+      authForm.reset();
+      closeModal('authModal');
+      showToast(`Welcome, ${customer.name}!`);
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      authSubmit.disabled = false;
+    }
   });
 
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeModal(b.dataset.close)));
@@ -878,6 +924,90 @@ if (page === '/cart') {
   const login = document.getElementById('ownerLogin');
   const owner = document.getElementById('ownerInventory');
   const status = document.getElementById('adminStatus');
+  const tabProducts = document.getElementById('adminTabProducts');
+  const tabOrders = document.getElementById('adminTabOrders');
+  const tabInquiries = document.getElementById('adminTabInquiries');
+  const inventoryList = document.getElementById('inventoryList');
+  const ordersList = document.getElementById('ordersList');
+  const inquiriesList = document.getElementById('inquiriesList');
+
+  const renderAdminOrders = (orders) => {
+    ordersList.replaceChildren();
+    if (!orders.length) {
+      const empty = document.createElement('p');
+      empty.className = 'shop-panel';
+      empty.textContent = 'No orders received yet.';
+      ordersList.append(empty);
+      return;
+    }
+    for (const order of orders) {
+      const row = document.createElement('article');
+      row.className = 'shop-row';
+      const info = document.createElement('div');
+      const title = document.createElement('h2');
+      title.textContent = `${order.productTitle} (Qty: ${order.quantity})`;
+      const meta = document.createElement('p');
+      const when = order.createdAt ? new Date(order.createdAt).toLocaleString('en-IN') : '';
+      meta.textContent = `${order.id} · ${formatInr(order.estimatedTotal || 0)} · ${order.buyerName || 'Visitor'}${order.buyerPhone ? ' (' + order.buyerPhone + ')' : ''}${order.note ? ' · ' + order.note : ''}${when ? ' · ' + when : ''}`;
+      info.append(title, meta);
+      row.append(info);
+      ordersList.append(row);
+    }
+  };
+
+  const renderAdminInquiries = (inquiries) => {
+    inquiriesList.replaceChildren();
+    if (!inquiries.length) {
+      const empty = document.createElement('p');
+      empty.className = 'shop-panel';
+      empty.textContent = 'No customer inquiries yet.';
+      inquiriesList.append(empty);
+      return;
+    }
+    for (const inq of inquiries) {
+      const row = document.createElement('article');
+      row.className = 'shop-row';
+      const info = document.createElement('div');
+      const title = document.createElement('h2');
+      title.textContent = `${inq.subject || 'Customer Question'} — ${inq.name}`;
+      const meta = document.createElement('p');
+      const when = inq.createdAt ? new Date(inq.createdAt).toLocaleString('en-IN') : '';
+      meta.textContent = `${inq.contact || 'No contact'} · ${inq.message}${when ? ' · ' + when : ''}`;
+      info.append(title, meta);
+      row.append(info);
+      inquiriesList.append(row);
+    }
+  };
+
+  const showAdminTab = async (tab) => {
+    inventoryList.hidden = tab !== 'products';
+    ordersList.hidden = tab !== 'orders';
+    inquiriesList.hidden = tab !== 'inquiries';
+    tabProducts.setAttribute('aria-pressed', String(tab === 'products'));
+    tabOrders.setAttribute('aria-pressed', String(tab === 'orders'));
+    tabInquiries.setAttribute('aria-pressed', String(tab === 'inquiries'));
+    if (!adminAuthorization) return;
+    if (tab === 'orders') {
+      try {
+        const data = await adminRequest('/api/orders');
+        renderAdminOrders(data.orders || []);
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    } else if (tab === 'inquiries') {
+      try {
+        const data = await adminRequest('/api/inquiries');
+        renderAdminInquiries(data.inquiries || []);
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    }
+  };
+
+  tabProducts.addEventListener('click', () => showAdminTab('products'));
+  tabOrders.addEventListener('click', () => showAdminTab('orders'));
+  tabInquiries.addEventListener('click', () => showAdminTab('inquiries'));
+
   login.addEventListener('submit', async event => {
     event.preventDefault();
     const button = login.querySelector('button');
@@ -888,10 +1018,12 @@ if (page === '/cart') {
     try {
       const bytes = new TextEncoder().encode(username + ':' + password);
       adminAuthorization = 'Basic ' + btoa(String.fromCharCode(...bytes));
-      await adminRequest('/api/admin');
+      const { settings } = await adminRequest('/api/settings');
+      document.getElementById('settingsAdminEmail').value = settings.adminEmail || '';
       login.reset();
       login.hidden = true;
       owner.hidden = false;
+      showAdminTab('products');
       document.getElementById('adminAdd').focus();
     } catch (error) {
       adminAuthorization = '';

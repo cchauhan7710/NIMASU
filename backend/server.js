@@ -3,15 +3,34 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { sendNotificationEmail } = require('./mailer');
+const { connectDatabase } = require('./database');
+const { getCustomer, handleCustomerAuth } = require('./customer-auth');
+
+function loadEnvFile(filePath) {
+  if (!fs.existsSync(filePath)) return;
+  const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eqIndex = line.indexOf('=');
+    if (eqIndex <= 0) continue;
+    const key = line.slice(0, eqIndex).trim();
+    let value = line.slice(eqIndex + 1).trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    }
+    if (process.env[key] === undefined) {
+      process.env[key] = value;
+    }
+  }
+}
+
+loadEnvFile(path.join(__dirname, '.env'));
 
 const PORT = process.env.PORT || 3000;
-const ROOT_DIR = __dirname;
-const DATA_DIR = path.join(ROOT_DIR, 'data');
-const UPLOADS_DIR = path.join(ROOT_DIR, 'assets', 'uploads');
-const PRODUCTS_FILE = process.env.NIMASU_PRODUCTS_FILE || path.join(DATA_DIR, 'products.json');
-const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
-const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
-const INQUIRIES_FILE = path.join(DATA_DIR, 'inquiries.json');
+const FRONTEND_DIR = path.join(__dirname, '..', 'frontend');
+const UPLOADS_DIR = path.join(__dirname, 'uploads');
+const UPLOADS_URL_PREFIX = '/assets/uploads/';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -26,35 +45,6 @@ const MIME_TYPES = {
   '.gif': 'image/gif',
   '.ico': 'image/x-icon'
 };
-
-function ensureDirs() {
-  [DATA_DIR, UPLOADS_DIR].forEach((dir) => {
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  });
-}
-
-function readJson(filePath, fallback) {
-  try {
-    if (!fs.existsSync(filePath)) return fallback;
-    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJson(filePath, data) {
-  fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
-}
-
-function readProducts() {
-  return fs.existsSync(PRODUCTS_FILE) ? JSON.parse(fs.readFileSync(PRODUCTS_FILE, 'utf8')) : [];
-}
-
-function writeProducts(products) {
-  const temporary = PRODUCTS_FILE + '.tmp';
-  writeJson(temporary, products);
-  fs.renameSync(temporary, PRODUCTS_FILE);
-}
 
 function authorizeAdmin(req, res) {
   const username = process.env.NIMASU_ADMIN_ID?.trim() || 'NIMSU store';
@@ -99,22 +89,49 @@ function readBody(req, maxBytes = 10 * 1024 * 1024) {
   });
 }
 
-function saveBase64Image(dataUrl, title) {
-  const match = /^data:(image\/(png|jpeg|jpg|webp|gif));base64,(.+)$/i.exec(dataUrl);
-  if (!match) return null;
-  const rawExt = match[2].toLowerCase();
-  const ext = rawExt === 'jpeg' ? 'jpg' : rawExt;
-  const slug = String(title || 'product').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '').slice(0, 32) || 'product';
-  const fileName = `${slug}-${Date.now()}.${ext}`;
-  fs.writeFileSync(path.join(UPLOADS_DIR, fileName), Buffer.from(match[3], 'base64'));
-  return `assets/uploads/${fileName}`;
+async function uploadToCloudinary(dataUrl, publicId) {
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+  const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
+  const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+  if (!cloudName || !apiKey || !apiSecret) return null;
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const folder = 'nimasu';
+  const params = { folder, ...(publicId ? { public_id: publicId } : {}), timestamp: String(timestamp) };
+  const signature = createHash('sha1')
+    .update(Object.entries(params).map(([key, value]) => `${key}=${value}`).join('&') + apiSecret)
+    .digest('hex');
+
+  const form = new FormData();
+  form.append('file', dataUrl);
+  form.append('api_key', apiKey);
+  for (const [key, value] of Object.entries(params)) form.append(key, value);
+  form.append('signature', signature);
+
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`, {
+    method: 'POST',
+    body: form,
+    signal: AbortSignal.timeout(25000)
+  });
+  if (!response.ok) return null;
+  const data = await response.json();
+  return data.secure_url || data.url || null;
 }
 
 function sanitizePhone(phone) {
   return String(phone || '').replace(/[^\d]/g, '');
 }
 
-async function handleApi(req, res, pathname) {
+async function handleApi(db, client, req, res, pathname) {
+  if (pathname === '/api/account' || pathname.startsWith('/api/account/')) {
+    return handleCustomerAuth(db, req, res, pathname, readBody, sendJson);
+  }
+  const products = db.collection('products');
+  const orders = db.collection('orders');
+  const inquiries = db.collection('inquiries');
+  const settings = db.collection('settings');
+  const getSettings = async () => (await settings.findOne({ _id: 'store' }, { projection: { _id: 0 } })) || {};
+  const logToOutbox = entry => db.collection('emailOutbox').insertOne({ ...entry, createdAt: new Date() });
   const productWrite = (req.method === 'POST' && pathname === '/api/products')
     || (['PATCH', 'DELETE'].includes(req.method) && pathname.startsWith('/api/products/'));
   const ownerRoute = pathname === '/api/admin' || productWrite
@@ -124,11 +141,19 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'GET' && pathname === '/api/admin') return sendJson(res, 200, { ok: true });
 
   if (req.method === 'GET' && pathname === '/api/health') {
-    return sendJson(res, 200, { ok: true, timestamp: new Date().toISOString() });
+    return sendJson(res, 200, {
+      ok: true,
+      cloudinaryConfigured: Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET),
+      adminConfigured: Boolean(process.env.NIMASU_ADMIN_PASSWORD),
+      smtpConfigured: Boolean(process.env.SMTP_PASS || (await getSettings()).smtpPass),
+      timestamp: new Date().toISOString()
+    });
   }
 
   if (req.method === 'GET' && pathname === '/api/products') {
-    return sendJson(res, 200, { products: readProducts() });
+    const catalog = await products.find({}, { projection: { _id: 0, catalogPosition: 0 } })
+      .sort({ catalogPosition: -1, _id: -1 }).toArray();
+    return sendJson(res, 200, { products: catalog });
   }
 
   if (req.method === 'POST' && pathname === '/api/products') {
@@ -141,9 +166,17 @@ async function handleApi(req, res, pathname) {
       }
       let image = String(body.imageUrl || '').trim();
       if (body.imageData) {
-        const saved = saveBase64Image(body.imageData, title);
-        if (!saved) return sendJson(res, 400, { error: 'Unsupported image format.' });
-        image = saved;
+        if (!/^data:(image\/(png|jpeg|jpg|webp|gif));base64,(.+)$/i.test(body.imageData)) {
+          return sendJson(res, 400, { error: 'Unsupported image format.' });
+        }
+        let uploadedUrl = null;
+        try {
+          uploadedUrl = await uploadToCloudinary(body.imageData);
+        } catch {
+          uploadedUrl = null;
+        }
+        if (!uploadedUrl) return sendJson(res, 502, { error: 'Cloudinary could not save the image. Please try again.' });
+        image = uploadedUrl;
       }
       if (image && !/^https?:\/\//i.test(image) && !/^assets\/[\w/.-]+$/i.test(image)) {
         return sendJson(res, 400, { error: 'Enter an HTTP(S) image URL.' });
@@ -169,9 +202,7 @@ async function handleApi(req, res, pathname) {
         whatsapp: sanitizePhone(body.whatsapp)
       };
 
-      const products = readProducts();
-      products.unshift(product);
-      writeProducts(products);
+      await products.insertOne({ ...product, catalogPosition: Date.now() });
       return sendJson(res, 201, { product });
     } catch (err) {
       return sendJson(res, 400, { error: err.message || 'Invalid product payload' });
@@ -189,34 +220,35 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 400, { error: 'Stock must be a non-negative whole number.' });
     }
     const id = decodeURIComponent(pathname.slice('/api/products/'.length));
-    const products = readProducts();
-    const product = products.find(item => item.id === id);
+    const product = await products.findOneAndUpdate({ id }, { $set: { stock } }, {
+      returnDocument: 'after', projection: { _id: 0, catalogPosition: 0 }
+    });
     if (!product) return sendJson(res, 404, { error: 'Product not found.' });
-    product.stock = stock;
-    writeProducts(products);
     return sendJson(res, 200, { product });
   }
 
   if (req.method === 'DELETE' && pathname.startsWith('/api/products/')) {
     const id = decodeURIComponent(pathname.replace('/api/products/', ''));
-    const products = readProducts();
-    const next = products.filter((p) => p.id !== id);
-    if (next.length === products.length) return sendJson(res, 404, { error: 'Product not found.' });
-    writeProducts(next);
+    const result = await products.deleteOne({ id });
+    if (!result.deletedCount) return sendJson(res, 404, { error: 'Product not found.' });
     return sendJson(res, 200, { deletedId: id });
   }
 
   if (req.method === 'GET' && pathname === '/api/settings') {
-    const s = readJson(SETTINGS_FILE, {});
+    const includePrivate = Boolean(req.headers.authorization);
+    if (includePrivate && !authorizeAdmin(req, res)) return;
+    const s = await getSettings();
     return sendJson(res, 200, {
       settings: {
         storeName: s.storeName || 'nimasu',
         defaultWhatsapp: s.defaultWhatsapp || '917814955162',
-        adminEmail: s.adminEmail || '',
-        smtpHost: s.smtpHost || 'smtp.gmail.com',
-        smtpPort: s.smtpPort || 465,
-        smtpUser: s.smtpUser || '',
-        hasSmtpPass: Boolean(s.smtpPass || process.env.SMTP_PASS)
+        ...(includePrivate && {
+          adminEmail: s.adminEmail || '',
+          smtpHost: s.smtpHost || 'smtp.gmail.com',
+          smtpPort: s.smtpPort || 465,
+          smtpUser: s.smtpUser || '',
+          hasSmtpPass: Boolean(s.smtpPass || process.env.SMTP_PASS)
+        })
       }
     });
   }
@@ -224,7 +256,7 @@ async function handleApi(req, res, pathname) {
   if (req.method === 'PUT' && pathname === '/api/settings') {
     try {
       const body = JSON.parse((await readBody(req)) || '{}');
-      const current = readJson(SETTINGS_FILE, {});
+      const current = await getSettings();
       const updated = {
         ...current,
         storeName: body.storeName ? String(body.storeName).trim() : current.storeName,
@@ -235,7 +267,7 @@ async function handleApi(req, res, pathname) {
         smtpUser: body.smtpUser !== undefined ? String(body.smtpUser).trim() : (current.smtpUser || current.adminEmail || ''),
         smtpPass: body.smtpPass ? String(body.smtpPass).trim() : current.smtpPass
       };
-      writeJson(SETTINGS_FILE, updated);
+      await settings.updateOne({ _id: 'store' }, { $set: updated }, { upsert: true, ignoreUndefined: true });
       return sendJson(res, 200, {
         settings: {
           storeName: updated.storeName,
@@ -253,7 +285,8 @@ async function handleApi(req, res, pathname) {
   }
 
   if (req.method === 'GET' && pathname === '/api/orders') {
-    return sendJson(res, 200, { orders: readJson(ORDERS_FILE, []) });
+    const records = await orders.find({}, { projection: { _id: 0 } }).sort({ createdAt: -1, _id: -1 }).toArray();
+    return sendJson(res, 200, { orders: records });
   }
 
   if (req.method === 'POST' && pathname === '/api/orders') {
@@ -266,41 +299,38 @@ async function handleApi(req, res, pathname) {
 
       if (!productTitle) return sendJson(res, 400, { error: 'Product title is required.' });
 
-      // Inventory check: stock tracked product ke liye order quantity stock se zyada nahi ho sakti
-      const products = readProducts();
-      const productIndex = products.findIndex((p) => p.id === String(body.productId || ''));
-      if (productIndex !== -1 && typeof products[productIndex].stock === 'number') {
-        const available = products[productIndex].stock;
-        if (available <= 0) return sendJson(res, 409, { error: 'Yeh product abhi out of stock hai.' });
-        if (quantity > available) {
-          return sendJson(res, 409, { error: `Sirf ${available} piece available hain.`, available });
-        }
-        products[productIndex].stock = available - quantity;
-        writeProducts(products);
-      }
+      const customer = await getCustomer(db, req);
 
       const order = {
-        id: `ORD-${Date.now()}`,
+        id: `ORD-${randomUUID()}`,
         productId: String(body.productId || ''),
         productTitle,
         category: String(body.category || ''),
         quantity,
         unitPrice,
         estimatedTotal,
-        buyerName: String(body.buyerName || 'Website Visitor').trim(),
-        buyerPhone: sanitizePhone(body.buyerPhone),
+        buyerName: customer?.name || String(body.buyerName || 'Website Visitor').trim(),
+        buyerPhone: customer?.phone || sanitizePhone(body.buyerPhone),
+        ...(customer ? { customerId: customer._id } : {}),
         note: String(body.note || '').trim(),
         channel: String(body.channel || 'WhatsApp Redirect'),
         createdAt: new Date().toISOString()
       };
 
-      const orders = readJson(ORDERS_FILE, []);
-      orders.unshift(order);
-      writeJson(ORDERS_FILE, orders);
+      const conflict = await client.withSession(session => session.withTransaction(async () => {
+        const item = await products.findOne({ id: order.productId }, { session });
+        if (typeof item?.stock === 'number') {
+          if (quantity > item.stock) return { available: item.stock };
+          await products.updateOne({ _id: item._id }, { $inc: { stock: -quantity } }, { session });
+        }
+        await orders.insertOne({ ...order }, { session });
+        return null;
+      }));
+      if (conflict) return sendJson(res, 409, { error: 'Insufficient stock.', ...conflict });
 
-      const settings = readJson(SETTINGS_FILE, {});
       const emailResult = await sendNotificationEmail({
-        settings,
+        settings: await getSettings(),
+        logToOutbox,
         subject: `[NIMASU Order] ${order.productTitle} (Qty: ${order.quantity})`,
         text: [
           `New Order / WhatsApp Inquiry on NIMASU!`,
@@ -322,7 +352,8 @@ async function handleApi(req, res, pathname) {
   }
 
   if (req.method === 'GET' && pathname === '/api/inquiries') {
-    return sendJson(res, 200, { inquiries: readJson(INQUIRIES_FILE, []) });
+    const records = await inquiries.find({}, { projection: { _id: 0 } }).sort({ createdAt: -1, _id: -1 }).toArray();
+    return sendJson(res, 200, { inquiries: records });
   }
 
   if (req.method === 'POST' && pathname === '/api/inquiries') {
@@ -337,7 +368,7 @@ async function handleApi(req, res, pathname) {
       }
 
       const inquiry = {
-        id: `INQ-${Date.now()}`,
+        id: `INQ-${randomUUID()}`,
         name,
         contact,
         subject: String(body.subject || 'Customer Question').trim(),
@@ -345,13 +376,11 @@ async function handleApi(req, res, pathname) {
         createdAt: new Date().toISOString()
       };
 
-      const inquiries = readJson(INQUIRIES_FILE, []);
-      inquiries.unshift(inquiry);
-      writeJson(INQUIRIES_FILE, inquiries);
+      await inquiries.insertOne({ ...inquiry });
 
-      const settings = readJson(SETTINGS_FILE, {});
       const emailResult = await sendNotificationEmail({
-        settings,
+        settings: await getSettings(),
+        logToOutbox,
         subject: `[NIMASU Question] ${inquiry.subject} from ${inquiry.name}`,
         text: [
           `New Customer Question on NIMASU!`,
@@ -375,16 +404,18 @@ async function handleApi(req, res, pathname) {
 
 function serveStatic(req, res, pathname) {
   const rel = ['/', '/cart', '/admin'].includes(pathname) ? 'index.html' : pathname.replace(/^\/+/, '');
-  const resolved = path.normalize(path.join(ROOT_DIR, rel));
+  const isUpload = pathname.startsWith(UPLOADS_URL_PREFIX);
+  const directory = isUpload ? UPLOADS_DIR : FRONTEND_DIR;
+  const resolved = path.join(directory, isUpload ? pathname.slice(UPLOADS_URL_PREFIX.length) : rel);
 
-  if (!resolved.startsWith(ROOT_DIR) || resolved.startsWith(DATA_DIR)) {
+  if (resolved !== directory && !resolved.startsWith(directory + path.sep)) {
     res.writeHead(403);
     return res.end('Forbidden');
   }
 
   fs.stat(resolved, (err, stats) => {
     if (err || !stats.isFile()) {
-      const fallback = path.join(ROOT_DIR, 'index.html');
+      const fallback = path.join(FRONTEND_DIR, 'index.html');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       return fs.createReadStream(fallback).pipe(res);
     }
@@ -394,12 +425,11 @@ function serveStatic(req, res, pathname) {
   });
 }
 
-function createServer() {
-  ensureDirs();
+function createServer({ db, client }) {
   return http.createServer((req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     if (url.pathname.startsWith('/api/')) {
-      return handleApi(req, res, url.pathname).catch(() => {
+      return handleApi(db, client, req, res, url.pathname).catch(() => {
         if (!res.headersSent) sendJson(res, 500, { error: 'Unable to complete the request.' });
       });
     }
@@ -408,11 +438,17 @@ function createServer() {
 }
 
 if (require.main === module) {
-  const server = createServer();
-  server.listen(PORT, () => {
-    console.log(`NIMASU server running at http://localhost:${PORT}`);
+  connectDatabase().then(connection => {
+    const server = createServer(connection);
+    server.listen(PORT, () => console.log(`NIMASU server running at http://localhost:${PORT}`));
+    for (const signal of ['SIGINT', 'SIGTERM']) {
+      process.once(signal, () => server.close(() => connection.client.close()));
+    }
+  }).catch(error => {
+    console.error('Unable to connect to MongoDB:', error.code || error.name);
+    process.exitCode = 1;
   });
 }
 
-module.exports = { createServer };
+module.exports = { createServer, uploadToCloudinary };
 

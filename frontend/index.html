@@ -46,9 +46,14 @@
       <div class="inventory-actions">
         <button type="button" class="btn-primary" id="adminAdd">Add product</button>
         <button type="button" class="btn-outline" id="openSettingsBtn">Store settings</button>
+        <button type="button" class="btn-outline" id="adminTabProducts" aria-pressed="true">Products</button>
+        <button type="button" class="btn-outline" id="adminTabOrders" aria-pressed="false">Orders</button>
+        <button type="button" class="btn-outline" id="adminTabInquiries" aria-pressed="false">Inquiries</button>
         <button type="button" class="btn-outline" id="ownerLogout">Sign out</button>
       </div>
       <div id="inventoryList" class="shop-list"></div>
+      <div id="ordersList" class="shop-list" hidden></div>
+      <div id="inquiriesList" class="shop-list" hidden></div>
     </div>
   </main>
   <div id="storefront" class="storefront">
@@ -530,7 +535,7 @@
         <div class="form-group">
           <label for="settingsSmtpPass">Gmail App Password (for sending live emails)</label>
           <input type="password" id="settingsSmtpPass" placeholder="Leave blank to keep existing or use outbox log" />
-          <small class="help-text">In Google Account → Security → 2-Step Verification → App Passwords. Orders &amp; questions are also logged in data/.</small>
+          <small class="help-text">In Google Account → Security → 2-Step Verification → App Passwords. Orders and questions are saved in the database.</small>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-outline" data-close="settingsModal">Cancel</button>
@@ -580,15 +585,19 @@
         <button type="button" class="modal-close" data-close="authModal">&times;</button>
       </div>
       <form id="authForm" class="modal-body">
-        <div class="form-group">
+        <div class="form-group" id="authNameGroup" hidden>
           <label for="authName">Business / Full Name *</label>
-          <input type="text" id="authName" required placeholder="e.g., NIMASU Reseller" />
+          <input type="text" id="authName" autocomplete="name" maxlength="120" placeholder="e.g., NIMASU Reseller" />
         </div>
         <div class="form-group">
           <label for="authPhone">Mobile / WhatsApp Number *</label>
-          <input type="tel" id="authPhone" required placeholder="e.g., 919876543210" />
+          <input type="tel" id="authPhone" autocomplete="username" required placeholder="e.g., 919876543210" />
         </div>
         <div class="form-group">
+          <label for="authPassword">Password</label>
+          <input type="password" id="authPassword" autocomplete="current-password" minlength="12" maxlength="128" required />
+        </div>
+        <div class="form-group" id="authRoleGroup" hidden>
           <label for="authRole">Account Type</label>
           <select id="authRole">
             <option value="Reseller">Reseller / Online Seller</option>
@@ -597,8 +606,8 @@
           </select>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn-outline" data-close="authModal">Cancel</button>
-          <button type="submit" class="btn-primary">Continue</button>
+          <button type="button" class="btn-outline" id="authMode">Create account</button>
+          <button type="submit" class="btn-primary" id="authSubmit">Sign in</button>
         </div>
       </form>
     </div>

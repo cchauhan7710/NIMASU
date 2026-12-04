@@ -1,27 +1,17 @@
 const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
-const os = require('node:os');
 const { randomUUID } = require('node:crypto');
+const { connectDatabase } = require('../database');
 
 async function runTests() {
-  const catalogDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nimasu-catalog-'));
-  process.env.NIMASU_PRODUCTS_FILE = path.join(catalogDir, 'products.json');
+  process.env.ADMIN_EMAIL = ' ';
+  process.env.SMTP_PASS = ' ';
   process.env.NIMASU_ADMIN_ID = 'nimasu-test-admin';
   process.env.NIMASU_ADMIN_PASSWORD = randomUUID();
   const credentials = (id, password) => 'Basic ' + Buffer.from(id + ':' + password).toString('base64');
   const authorization = credentials(process.env.NIMASU_ADMIN_ID, process.env.NIMASU_ADMIN_PASSWORD);
   const { createServer } = require('../server');
-  const dataDir = path.join(__dirname, '..', 'data');
-  const ordersFile = path.join(dataDir, 'orders.json');
-  const inquiriesFile = path.join(dataDir, 'inquiries.json');
-  const outboxFile = path.join(dataDir, 'emails-outbox.json');
-
-  const origOrders = fs.existsSync(ordersFile) ? fs.readFileSync(ordersFile, 'utf8') : '[]';
-  const origInquiries = fs.existsSync(inquiriesFile) ? fs.readFileSync(inquiriesFile, 'utf8') : '[]';
-  const origOutbox = fs.existsSync(outboxFile) ? fs.readFileSync(outboxFile, 'utf8') : null;
-
-  const server = createServer();
+  const { db, client } = await connectDatabase('nimasu_test_' + randomUUID().replaceAll('-', '').slice(0, 24));
+  const server = createServer({ db, client });
   await new Promise((resolve) => server.listen(0, resolve));
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
@@ -29,6 +19,29 @@ async function runTests() {
   try {
     const health = await (await fetch(`${baseUrl}/api/health`)).json();
     assert.strictEqual(health.ok, true);
+    assert.strictEqual(typeof health.cloudinaryConfigured, 'boolean');
+    assert.strictEqual(health.adminConfigured, true);
+
+    const account = { name: 'Test Buyer', phone: '919000000001', password: randomUUID(), role: 'Retailer' };
+    const authenticate = (route, body) => fetch(baseUrl + '/api/account/' + route, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const registration = await authenticate('register', account);
+    assert.strictEqual(registration.status, 200);
+    const initialCookie = registration.headers.get('set-cookie');
+    assert.match(initialCookie, /HttpOnly/);
+    assert.strictEqual((await authenticate('register', account)).status, 409);
+    assert.strictEqual((await authenticate('login', { ...account, password: randomUUID() })).status, 401);
+    const login = await authenticate('login', account);
+    assert.strictEqual(login.status, 200);
+    const cookie = login.headers.get('set-cookie').split(';', 1)[0];
+    const customer = await (await fetch(baseUrl + '/api/account', { headers: { cookie } })).json();
+    assert.deepStrictEqual(customer.user, { name: account.name, phone: account.phone, role: account.role });
+    assert.strictEqual((await fetch(baseUrl + '/api/admin', { headers: { cookie } })).status, 401);
+    await fetch(baseUrl + '/api/account', { method: 'DELETE', headers: { cookie } });
+    assert.strictEqual((await (await fetch(baseUrl + '/api/account', { headers: { cookie } })).json()).user, null);
 
     const readCatalog = async () => (await (await fetch(baseUrl + '/api/products')).json()).products;
     const writeCatalog = (route, method, body, authorized = true) => fetch(baseUrl + route, {
@@ -64,7 +77,7 @@ async function runTests() {
     assert.strictEqual((await writeCatalog(productRoute, 'PATCH', { stock: 1.5 })).status, 400);
     assert.strictEqual((await writeCatalog(productRoute, 'PATCH', { stock: 3 })).status, 200);
     assert.strictEqual((await readCatalog())[0].stock, 3);
-    assert.strictEqual(JSON.parse(fs.readFileSync(process.env.NIMASU_PRODUCTS_FILE, 'utf8'))[0].stock, 3);
+    assert.strictEqual((await db.collection('products').findOne({ id: saved.id })).stock, 3);
     assert.strictEqual((await writeCatalog(productRoute, 'DELETE', undefined, false)).status, 401);
     assert.strictEqual((await writeCatalog(productRoute, 'DELETE')).status, 200);
     assert.deepStrictEqual(await readCatalog(), []);
@@ -112,13 +125,12 @@ async function runTests() {
 
     console.log('All NIMASU catalog, inventory, order, inquiry & email tests passed!');
   } finally {
-    fs.writeFileSync(ordersFile, origOrders, 'utf8');
-    fs.writeFileSync(inquiriesFile, origInquiries, 'utf8');
-    if (origOutbox !== null) fs.writeFileSync(outboxFile, origOutbox, 'utf8');
-    else if (fs.existsSync(outboxFile)) fs.unlinkSync(outboxFile);
     await new Promise(resolve => server.close(resolve));
-    if (fs.existsSync(process.env.NIMASU_PRODUCTS_FILE)) fs.unlinkSync(process.env.NIMASU_PRODUCTS_FILE);
-    fs.rmdirSync(catalogDir);
+    try {
+      await db.dropDatabase();
+    } finally {
+      await client.close();
+    }
   }
 }
 
