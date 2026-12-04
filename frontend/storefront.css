@@ -41,7 +41,7 @@
   position: relative;
   display: block;
   flex: none;
-  width: clamp(2.5rem, 5vw, 3.5rem);
+  width: clamp(3.5rem, 5.5vw, 4.5rem);
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: 50%;
@@ -55,8 +55,8 @@
   max-width: none;
   height: auto;
 }
-.shop-nav-brand { display: inline-flex; align-items: center; gap: .55rem; }
-.shop-nav-brand .store-logo { width: 2.5rem; }
+.shop-nav-brand { display: inline-flex; }
+.shop-nav-brand .store-logo { width: 3rem; }
 .front-nav { display: flex; gap: clamp(.75rem, 2vw, 1.75rem); justify-content: center; }
 .front-nav a, .front-section-heading a { color: var(--front-ink); font-weight: 600; text-underline-offset: .3em; }
 .front-nav a { text-decoration: none; white-space: nowrap; }
@@ -348,9 +348,7 @@
   grid-column: 1 / -1;
   justify-self: center;
   margin-top: .8rem;
-  color: var(--front-ink);
-  font: 400 clamp(3.75rem, 10vw, 7rem)/.8 var(--front-display);
-  letter-spacing: -.065em;
+  width: clamp(4rem, 12vw, 7rem);
   animation: front-enter .54s .19s ease-out both;
 }
 .opening-skip {

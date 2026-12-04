@@ -32,6 +32,13 @@ const els = {
   toast: document.getElementById('toast')
 };
 
+function updateStoreBrand() {
+  const name = state.settings.storeName?.trim() || 'NIMASU';
+  els.brandNameText.textContent = name;
+  els.brandNameText.hidden = name.toLowerCase() === 'nimasu';
+  els.brandNameText.closest('a').setAttribute('aria-label', name + ' Home');
+}
+
 function notifyBackendOrder(product, qty, note = '', channel = 'WhatsApp Redirect') {
   fetch('/api/orders', {
     method: 'POST',
@@ -468,7 +475,7 @@ function bindEvents() {
     if (data.settings) {
       state.settings = { ...state.settings, ...data.settings };
       localStorage.setItem('nimasu_settings', JSON.stringify(state.settings));
-      els.brandNameText.textContent = state.settings.storeName.toLowerCase();
+      updateStoreBrand();
     }
     document.getElementById('settingsSmtpPass').value = '';
     renderCatalog();
@@ -626,7 +633,7 @@ function bindEvents() {
   document.querySelectorAll('.modal-backdrop').forEach((bd) => bd.addEventListener('click', (e) => { if (e.target === bd) bd.hidden = true; }));
 }
 
-els.brandNameText.textContent = (state.settings.storeName || 'nimasu').toLowerCase();
+updateStoreBrand();
 document.getElementById('settingsStoreName').value = state.settings.storeName || 'nimasu';
 document.getElementById('settingsWhatsapp').value = state.settings.defaultWhatsapp || '919876543210';
 
@@ -729,7 +736,7 @@ async function syncBackendState() {
     const setData = await setRes.json();
     if (setData.settings) {
       state.settings = { ...state.settings, ...setData.settings };
-      els.brandNameText.textContent = (state.settings.storeName || 'nimasu').toLowerCase();
+      updateStoreBrand();
       document.getElementById('settingsStoreName').value = state.settings.storeName || 'nimasu';
       document.getElementById('settingsWhatsapp').value = state.settings.defaultWhatsapp || '917814955162';
       document.getElementById('settingsAdminEmail').value = state.settings.adminEmail || '';
